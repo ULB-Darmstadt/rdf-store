@@ -132,23 +132,28 @@ export class ProfileHierarchy extends LitElement {
                 return
             }
 
-            // Ansicht: Nur Standardprofile
+            // Ansicht: Standardprofile inklusive ihrer Nachfahren
             if (sourceProfileIds) {
                 const profileIds = sourceProfileIds.filter(
                     id => !id.startsWith('urn:')
                 )
 
-                const allowedIds = new Set(profileIds)
+                const expandedProfileIds = this.getDescendantProfileIds(
+                    profileIds,
+                    sourceSummaries
+                )
+
+                const allowedIds = new Set(expandedProfileIds)
 
                 const summaries = sourceSummaries.filter(
                     profile => allowedIds.has(profile.id)
                 )
 
-                await fetchLabels(profileIds, true)
+                await fetchLabels(expandedProfileIds, true)
 
                 if (isCurrentRequest()) {
                     this.profiles = this.buildProfileTree(
-                        profileIds,
+                        expandedProfileIds,
                         summaries
                     )
                 }
@@ -221,6 +226,34 @@ export class ProfileHierarchy extends LitElement {
         }
     }
 
+    private getDescendantProfileIds(
+        initialProfileIds: string[],
+        summaries: ProfileSummary[]
+    ): string[] {
+        const allowedIds = new Set(initialProfileIds)
+
+        let changed = true
+
+        while (changed) {
+            changed = false
+
+            for (const profile of summaries) {
+                if (
+                    profile.id.startsWith('urn:') ||
+                    allowedIds.has(profile.id)
+                ) {
+                    continue
+                }
+
+                if (profile.parents.some(parent => allowedIds.has(parent))) {
+                    allowedIds.add(profile.id)
+                    changed = true
+                }
+            }
+        }
+
+        return [...allowedIds]
+    }
 
     private buildProfileTree(profileIds: string[], summaries: ProfileSummary[], profileCounts?: Map<string, number>): Profile[] {
         const allowedIds = new Set(profileIds)
@@ -267,12 +300,12 @@ export class ProfileHierarchy extends LitElement {
                     .filterableThreshold="${0}"
                     class="${this.loading ? 'loading' : ''}"
                     @change="${(event: Event) => {
-                event.stopPropagation()
-                const select = event.target as HTMLSelectElement
-                this.selectedProfile = select.value
-                select.value = ''
-                this.dispatchEvent(new Event('change', { bubbles: true, composed: true }))
-            }}">
+                        event.stopPropagation()
+                        const select = event.target as HTMLSelectElement
+                        this.selectedProfile = select.value
+                        select.value = ''
+                        this.dispatchEvent(new Event('change', { bubbles: true, composed: true }))
+                    }}">
                 <ul>${this.profiles?.map(profile => this.renderProfile(profile))}</ul>
             </rokit-select>
         `
